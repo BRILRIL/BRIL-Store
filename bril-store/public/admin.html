@@ -1,0 +1,34 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>BRIL: управление</title>
+<style>body{background:#0d0a1c;color:#f3f1ff;font:16px system-ui;max-width:700px;margin:auto;padding:16px}input,textarea,button{font:inherit;color:inherit;background:#231b48;border:0;border-radius:10px;padding:12px;margin:4px 0;max-width:100%}input:not([type=checkbox]):not([type=file]),textarea{width:100%;box-sizing:border-box}button{cursor:pointer;background:#6c4cf5}label{display:block;margin-top:10px}#msg{position:sticky;top:0;background:#0d0a1c;color:#ffd35a;padding:8px 0}</style>
+<div id="msg"></div><div id="app"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),say=t=>$('#msg').textContent=t;
+let token=sessionStorage.t||'',games=[];
+async function api(u,method='GET',body){const r=await fetch('/api/admin/'+u,{method,headers:{Authorization:'Bearer '+token},body});const d=await r.json();if(!r.ok){if(r.status===401){token='';login()}throw Error(d.error)}return d}
+function login(){$('#app').innerHTML='<h1>Вход</h1><input id="p" type="password" placeholder="Пароль"><button id="go">Войти</button>';
+ $('#go').onclick=()=>run(async()=>{token=(await api('login','POST',JSON.stringify({password:$('#p').value}))).token;sessionStorage.t=token;await home()})}
+async function run(f){try{say('');await f()}catch(e){say(e.message)}}
+async function home(){games=await api('games');$('#app').innerHTML='<h1>Игры</h1><label>Музыка на главной<input type="file" id="hm" accept="audio/*,.mp3,.m4a,.ogg,.wav"></label><button id="hmsave">Поставить музыку</button> <button id="hmdel">Убрать музыку</button><br><button id="new">Добавить игру</button>'+games.map(g=>`<p><button data-id="${g.id}">Изменить</button> ${esc(g.title)}, v${esc(g.version)}${g.published?'':' (черновик)'}</p>`).join('');
+ $('#new').onclick=()=>edit();
+ $('#hmsave').onclick=()=>run(async()=>{const f=$('#hm').files[0];if(!f)return say('Сначала выберите файл');say('Загружаю…');await api('home?name='+encodeURIComponent(f.name),'PUT',f);say('Музыка на главной поставлена')});
+ $('#hmdel').onclick=()=>run(async()=>{await api('home','DELETE');say('Музыка убрана')});document.querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>edit(games.find(g=>g.id==b.dataset.id)))}
+function upload(id,kind,f){return new Promise((ok,no)=>{const x=new XMLHttpRequest;x.open('PUT',`/api/admin/games/${id}/${kind}?name=${encodeURIComponent(f.name)}`);x.setRequestHeader('Authorization','Bearer '+token);
+ x.upload.onprogress=e=>say(`${f.name}: ${Math.round(e.loaded/e.total*100)}%`);x.onload=()=>x.status<300?ok(JSON.parse(x.response)):no(Error(JSON.parse(x.response).error));x.onerror=()=>no(Error('Загрузка прервана'));x.send(f)})}
+async function reviews(id,del){const l=await api('reviews/'+id+(del?'/'+del:''),del?'DELETE':'GET');let d=$('#rv');if(!d){d=document.createElement('div');d.id='rv';$('#app').append(d)}
+ d.innerHTML='<h2>Отзывы</h2>'+l.map(x=>`<p>${esc(x.name)}, ${x.stars}★: ${esc(x.text)} <button data-u="${x.user}">Удалить отзыв</button></p>`).join('');d.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>run(()=>reviews(id,b.dataset.u)))}
+function edit(g={}){const F=(k,t)=>`<label>${t}<input id="${k}" value="${esc(g[k])}"></label>`,U=(k,t,a,m='')=>`<label>${t}<input type="file" id="f_${k}" accept="${a}" ${m}></label>`;
+ $('#app').innerHTML=`<button id="back">Назад</button>${F('title','Название')}${F('category','Категория')}${F('version','Версия')}<label>Описание<textarea id="description" rows="5">${esc(g.description)}</textarea></label><label>Что нового<textarea id="notes">${esc(g.notes)}</textarea></label>
+ ${U('cover','Обложка'+(g.cover?' (загружена)':''),'.jpg,.jpeg,.png,.webp')}${U('shot',`Добавить скриншоты (сейчас ${g.shots?.length||0})`,'.jpg,.jpeg,.png,.webp','multiple')}${U('video','Видео'+(g.video?' (загружено)':''),'.mp4,.webm')}${U('music','Песня'+(g.music?' (загружена)':''),'audio/*,.mp3,.m4a,.ogg,.wav')}${g.music?'<button id="nomusic">Убрать песню</button>':''}${U('apk','APK'+(g.apk?' (загружен)':''),'.apk')}
+ <label><input type="checkbox" id="featured" ${g.featured?'checked':''}> На главный баннер</label><label><input type="checkbox" id="soon" ${g.soon?'checked':''}> Скоро (APK пока не нужен)</label><label><input type="checkbox" id="published" ${g.published?'checked':''}> Опубликована</label><button id="save">Сохранить</button> ${g.id?'<button id="clear">Убрать скриншоты</button> <button id="del">Удалить игру</button>':''}`;
+ $('#back').onclick=()=>run(home);
+ $('#save').onclick=()=>run(async()=>{const b=$('#save');b.disabled=true;try{
+  const d={};for(const k of ['title','category','version','description','notes'])d[k]=$('#'+k).value;d.featured=$('#featured').checked;d.soon=$('#soon').checked;const pub=$('#published').checked;
+  if(!g.id)g=await api('games','POST',JSON.stringify({...d,published:false}));
+  for(const k of ['cover','shot','video','music','apk']){for(const f of $('#f_'+k).files)g=await upload(g.id,k,f);$('#f_'+k).value=''}
+  g=await api('games/'+g.id,'PATCH',JSON.stringify({...d,published:pub}));edit(g);say(pub?'Опубликовано':'Черновик сохранён')}finally{b.disabled=false}});
+ if(g.id)run(()=>reviews(g.id));
+ if(g.music)$('#nomusic').onclick=()=>run(async()=>{edit(await api(`games/${g.id}/music`,'DELETE'));say('Песня убрана')});
+ if(g.id){$('#clear').onclick=()=>run(async()=>{edit(await api(`games/${g.id}/shot`,'DELETE'));say('Скриншоты убраны')});
+  let sure=0;$('#del').onclick=()=>{if(!sure++){$('#del').textContent='Нажмите ещё раз для удаления';return}run(async()=>{await api('games/'+g.id,'DELETE');await home();say('Игра удалена')})}}}
+token?run(home):login();
+</script></html>

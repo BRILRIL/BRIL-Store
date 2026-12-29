@@ -1,0 +1,41 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BRIL STORE</title><link rel="manifest" href="/manifest.json">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d0a1c;color:#f3f1ff;font:16px system-ui,sans-serif;padding-bottom:80px}a{color:inherit;text-decoration:none}
+main{max-width:1200px;margin:auto;padding:16px}nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;background:#171230;z-index:2}nav a{flex:1;max-width:160px;text-align:center;padding:18px 2px;font-size:13px}nav a.on{color:#ffd35a;box-shadow:inset 0 3px #ffd35a}
+h1{font-size:clamp(28px,6vw,52px);margin:8px 0}.hero{display:flex;align-items:end;min-height:min(56vw,420px);border-radius:20px;padding:24px;background:#2b2060 center/cover;box-shadow:inset 0 -160px 100px -40px #0d0a1c}
+.row{display:flex;gap:14px;overflow-x:auto;padding:6px}.row .card{flex:0 0 clamp(140px,28vw,220px)}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:16px}
+.card img,.cover{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;background:#2b2060;transition:transform .2s}.card:hover img,.card:focus img{transform:scale(1.04)}.card small{display:block;color:#aaa3cc}
+input,select,button,.btn{font:inherit;color:inherit;background:#231b48;border:0;border-radius:12px;padding:13px 16px}.btn,button{display:inline-block;cursor:pointer}.main{background:#6c4cf5;font-weight:700}
+.page{display:grid;gap:24px;grid-template-columns:minmax(0,280px) 1fr}@media(max-width:640px){.page{grid-template-columns:1fr}}.shots img{height:200px;border-radius:12px}video{width:100%;border-radius:14px}p{line-height:1.6;white-space:pre-wrap}
+nav{top:0;bottom:auto}nav a{padding:13px 2px}body{padding:48px 0 0}
+.hero{min-height:clamp(190px,58vh,420px);padding:20px}.row .card{flex-basis:clamp(130px,20vw,210px)}.page{grid-template-columns:minmax(0,28vw) 1fr}
+em{display:inline-block;font-style:normal;font-weight:700;background:#ffd35a;color:#171230;border-radius:8px;padding:2px 10px}#rot{display:none}@media(orientation:portrait) and (pointer:coarse){main,nav{display:none}body{padding:0}#rot{display:flex;height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:22px}}
+</style><div id="rot">Поверните устройство горизонтально</div><main id="app"></main><nav id="nav"></nav>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const load=(k,d)=>{try{return JSON.parse(localStorage[k])??d}catch{return d}},save=(k,v)=>{try{localStorage[k]=JSON.stringify(v)}catch{}};
+let games=[],lib=load('lib',{}),name=load('name','Игрок'),q='',cat='',sort='new',stamp='',err='';
+const img=(f,c='')=>f?`<img class="${c}" src="/files/${esc(f)}" alt="" loading="lazy">`:`<img class="${c}" src="/icon.svg" alt="">`;
+const card=g=>`<a class="card" href="#g${g.id}">${img(g.cover)}<b>${esc(g.title)}</b><small>${g.soon?'<em>Скоро</em>':esc(g.category)+', v'+esc(g.version)}</small></a>`;
+const grid=a=>a.length?`<div class="grid">${a.map(card).join('')}</div>`:'<p>Здесь пока пусто.</p>';
+const row=(t,a)=>a.length?`<h2>${t}</h2><div class="row">${a.map(card).join('')}</div>`:'';
+const updates=()=>games.filter(g=>!g.soon&&lib[g.id]&&lib[g.id]!==g.version);
+const size=n=>(n/1048576).toFixed(1)+' МБ';
+function list(){const a=games.filter(g=>(!cat||g.category===cat)&&g.title.toLowerCase().includes(q.toLowerCase()));
+ a.sort((x,y)=>sort==='az'?x.title.localeCompare(y.title):sort==='top'?y.downloads-x.downloads:y.updated-x.updated);$('#res').innerHTML=grid(a)}
+function render(){const h=location.hash.slice(1)||'home',a=$('#app');
+ $('#nav').innerHTML=[['home','Главная'],['catalog','Каталог'],['library','Библиотека'],['updates','Обновления'+(updates().length?` (${updates().length})`:'')],['profile','Профиль']].map(([k,t])=>`<a href="#${k}" class="${k===h?'on':''}">${t}</a>`).join('');
+ if(h[0]==='g'){const g=games.find(g=>'g'+g.id===h);if(!g){a.innerHTML='<p>Игра недоступна.</p>';return}
+  const old=lib[g.id];a.innerHTML=`<h1>${esc(g.title)}</h1><div class="page"><div>${img(g.cover,'cover')}${g.soon?'<p><em>Скоро</em></p>':`<p>Версия ${esc(g.version)}, ${size(g.apk_size)}<br>Скачиваний: ${g.downloads}</p><a class="btn main" id="dl" href="/api/download/${g.id}">${old&&old!==g.version?'Обновить':'Скачать APK'}</a>`}</div><div><p>${esc(g.description)}</p>${g.video?`<video controls playsinline preload="metadata" src="/files/${esc(g.video)}"></video>`:''}<div class="row shots">${g.shots.map(s=>img(s)).join('')}</div>${g.notes?`<h2>Что нового</h2><p>${esc(g.notes)}</p>`:''}</div></div>`;
+  if(!g.soon)$('#dl').onclick=()=>{lib[g.id]=g.version;save('lib',lib)};return}
+ if(h==='catalog'){a.innerHTML=`<h1>Каталог</h1><input id="q" placeholder="Поиск игр" value="${esc(q)}"> <select id="c"><option value="">Все категории</option>${[...new Set(games.map(g=>g.category))].map(c=>`<option ${c===cat?'selected':''}>${esc(c)}</option>`).join('')}</select> <select id="s"><option value="new">Сначала новые</option><option value="top">Популярные</option><option value="az">По названию</option></select><div id="res" style="margin-top:16px"></div>`;
+  $('#s').value=sort;$('#q').oninput=e=>{q=e.target.value;list()};$('#c').onchange=e=>{cat=e.target.value;list()};$('#s').onchange=e=>{sort=e.target.value;list()};list();return}
+ if(h==='library'){a.innerHTML='<h1>Библиотека</h1>'+grid(games.filter(g=>lib[g.id]));return}
+ if(h==='updates'){a.innerHTML='<h1>Обновления</h1>'+grid(updates())+row('Недавно изменённые',games.slice(0,10));return}
+ if(h==='profile'){a.innerHTML=`<h1>${esc(name)}</h1><p>Игр в библиотеке: ${Object.keys(lib).length}. Профиль хранится только на этом устройстве.</p><input id="n" maxlength="30" value="${esc(name)}"> <button id="ok">Сохранить имя</button> <button id="clr">Очистить библиотеку</button>`;
+  $('#ok').onclick=()=>{name=$('#n').value.trim()||'Игрок';save('name',name);render()};$('#clr').onclick=()=>{lib={};save('lib',lib);render()};return}
+ const top=games.find(g=>g.featured)||games[0],bg=top&&(top.shots[0]||top.cover);
+ a.innerHTML=top?`<a class="hero" href="#g${top.id}" ${bg?`style="background-image:url(/files/${esc(bg)})"`:''}><div><h1>${esc(top.title)}</h1><span class="btn main">Открыть игру</span></div></a>`+row('Скоро в BRIL',games.filter(g=>g.soon))+row('Выбор BRIL',games.filter(g=>g.featured))+row('Новое и обновлённое',games.filter(g=>!g.soon).slice(0,12))+row('Популярное',games.filter(g=>!g.soon).sort((x,y)=>y.downloads-x.downloads).slice(0,12)):`<h1>BRIL STORE</h1><p>${err||'Игры ещё не опубликованы.'}</p>`}
+async function sync(){try{const r=await fetch('/api/games');if(!r.ok)throw 0;const t=await r.text();err='';if(stamp&&(document.activeElement.matches('input,select,textarea')||[...document.querySelectorAll('video,audio')].some(v=>!v.paused)))return;if(t!==stamp){stamp=t;games=JSON.parse(t);render()}}catch{err='Нет связи с сервером.';if(!stamp)render()}}
+setInterval(sync,20000);render();sync();
+</script><script src="/extra.js"></script></html>
